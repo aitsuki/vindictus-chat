@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>洛奇英雄传 · 聊天草稿</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.6 system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 9rem; padding: .6rem; font: inherit; }
+  button { padding: .4rem .8rem; font: inherit; margin: .3rem .5rem .3rem 0; }
+  #preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+  mark { background: #ffdf75; color: #221b00; }
+</style>
+<h1>洛奇英雄传 · 聊天草稿</h1>
+<p>在这里先写，再复制到游戏。被拒时回这里继续编辑，原文不会随游戏输入框清空。</p>
+<label for="draft">草稿</label>
+<textarea id="draft" placeholder="输入聊天内容…"></textarea>
+<button id="copy" type="button">复制原文</button>
+<button id="clear" type="button">清空草稿</button>
+<p id="status" role="status"></p>
+<p id="dictionary"></p>
+<p id="check" aria-live="polite"></p>
+<div id="preview" aria-label="疑似触发片段预览"></div>
+<details>
+  <summary>玩家反馈与自定义词</summary>
+  <p>玩家实测「奶」可以单独发送；「奶妈」命中词表里的「妈」。</p>
+  <label for="words">自定义词（每行一个，按原文字面匹配）</label>
+  <textarea id="words"></textarea>
+</details>
+<p>按已确认的客户端规则预检查：英文字母不区分大小写，并忽略部分 ASCII 标点和空格。未命中不代表游戏一定会放行。本页不联网、不改写内容，也不自动发送。</p>
+<script src="data/words-zh-cn.js"></script>
+<script>
+  const draft = document.getElementById('draft');
+  const words = document.getElementById('words');
+  const preview = document.getElementById('preview');
+  const check = document.getElementById('check');
+  const status = document.getElementById('status');
+  const key = 'noban-chat-draft-v1';
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    if (typeof saved?.draft === 'string') draft.value = saved.draft;
+    if (typeof saved?.words === 'string') words.value = saved.words;
+  } catch {
+    status.textContent = '无法读取本地草稿；请保持页面打开。';
+  }
+
+  const ignored = new Set("`~!@#$%^&*()-_=+\\|[{]};:'\",<.>/? ");
+
+  function normalize(message) {
+    const offsets = [];
+    let text = '';
+    for (let i = 0; i < message.length; i++) {
+      const ch = message[i];
+      if (ignored.has(ch)) continue;
+      text += ch >= 'A' && ch <= 'Z' ? ch.toLowerCase() : ch;
+      offsets.push(i);
+    }
+    return {text, offsets};
+  }
+
+  function trie(wordList, gameRules = false) {
+    const root = new Map();
+    for (const word of wordList) {
+      const key = gameRules ? normalize(word).text : word;
+      if (!key) continue;
+      let node = root;
+      for (let i = 0; i < key.length; i++) {
+        if (!node.has(key[i])) node.set(key[i], new Map());
+        node = node.get(key[i]);
+      }
+      if (!node.has(null)) node.set(null, []);
+      node.get(null).push(word);
+    }
+    return root;
+  }
+
+  function findHits(message, root, gameRules = false) {
+    const {text, offsets} = gameRules ? normalize(message) : {text: message};
+    const hits = [];
+    for (let start = 0; start < text.length; start++) {
+      let node = root;
+      for (let i = start; i < text.length; i++) {
+        node = node.get(text[i]);
+        if (!node) break;
+        for (const word of node.get(null) ?? []) {
+          hits.push([offsets ? offsets[start] : start, offsets ? offsets[i] + 1 : i + 1, word]);
+        }
+      }
+    }
+    return hits;
+  }
+
+  function mergeHits(hits) {
+    const ranges = [];
+    for (const [start, end] of hits.sort((a, b) => a[0] - b[0])) {
+      const last = ranges[ranges.length - 1];
+      if (last && start < last[1]) last[1] = Math.max(last[1], end);
+      else ranges.push([start, end]);
+    }
+    return ranges;
+  }
+
+  const shipped = window.HEROES_WORDS_ZH_CN ?? [];
+  const shippedTrie = trie(shipped, true);
+  document.getElementById('dictionary').textContent = shipped.length
+    ? `已加载 ${shipped.length.toLocaleString('zh-CN')} 条国服客户端词表快照。`
+    : '未加载客户端词表：请确认本页旁有 data/words-zh-cn.js。';
+
+  function render() {
+    const message = draft.value;
+    const fromGame = findHits(message, shippedTrie, true);
+    const personal = findHits(message, trie(words.value.split(/\r?\n/).map(s => s.trim())));
+    const hits = mergeHits([...fromGame, ...personal]);
+    preview.replaceChildren();
+    let cursor = 0;
+    for (const [start, end] of hits) {
+      const mark = document.createElement('mark');
+      mark.textContent = message.slice(start, end);
+      preview.append(message.slice(cursor, start), mark);
+      cursor = end;
+    }
+    preview.append(message.slice(cursor));
+    const list = items => [...new Set(items.map(hit => hit[2]))].map(word => `「${word}」`).join('、');
+    const results = [];
+    if (fromGame.length) results.push(`客户端词表命中：${list(fromGame)}`);
+    if (personal.length) results.push(`自定义词命中：${list(personal)}`);
+    check.textContent = !message ? '' : results.join('；') || '未命中已记录的词，不代表游戏一定会放行。';
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(key, JSON.stringify({draft: draft.value, words: words.value}));
+      status.textContent = '草稿已保存在当前浏览器。';
+    } catch {
+      status.textContent = '无法自动保存；请保持页面打开。';
+    }
+    render();
+  }
+  draft.addEventListener('input', save);
+  words.addEventListener('input', save);
+  document.getElementById('clear').onclick = () => {
+    if (draft.value && confirm('清空当前草稿？')) {
+      draft.value = '';
+      save();
+      draft.focus();
+    }
+  };
+  document.getElementById('copy').onclick = async () => {
+    if (!draft.value) return;
+    try {
+      await navigator.clipboard.writeText(draft.value);
+      status.textContent = '已复制原文，草稿仍保留。';
+    } catch {
+      draft.focus();
+      draft.select();
+      status.textContent = '已选中原文，请按 Ctrl+C 复制。';
+    }
+  };
+  render();
+</script>
+</html>

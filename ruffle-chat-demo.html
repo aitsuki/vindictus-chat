@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>聊天提交 · 离线演示</title>
+<style>
+  body { margin: 48px auto; max-width: 740px; padding: 0 16px; font: 17px system-ui, sans-serif; color: #162139; background: #f2f5fb }
+  h1 { margin: 10px 0 14px }
+  .tag { font-size: 14px; color: #28448b; background: #e2ebff; padding: 5px 9px; border-radius: 5px }
+  button { padding: 7px 12px; cursor: pointer; font: inherit }
+  ruffle-player { display: block; width: 640px; height: 100px; max-width: 100%; margin-top: 12px; background: white; border: 1px solid #bcc9de; border-radius: 6px }
+  section { margin-top: 16px; padding: 14px 20px; background: white; border-left: 4px solid #3e6dd3 }
+  section h2 { margin: 2px 0 12px; font-size: 19px }
+  dl { margin: 0; display: grid; grid-template-columns: 8em 1fr; gap: 10px }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+  [hidden] { display: none }
+</style>
+<script src="/ruffle/ruffle.js"></script>
+<body>
+<span class="tag">离线 · 不连接游戏 · 不发送群消息</span>
+<h1>一次回车：看见替换结果</h1>
+<p>点「填入示例」，点下方白框，再按一次普通回车。下面会显示同一次提交的原文和改写结果。</p>
+<button id="example" disabled>填入群聊示例「习惯」</button>
+<span id="status" role="status">加载离线聊天脚本…</span>
+<div id="stage"></div>
+<section id="result" hidden>
+  <h2>本地模拟发送</h2>
+  <dl>
+    <dt>原草稿</dt><dd id="before"></dd>
+    <dt>改写后正文</dt><dd id="after"></dd>
+    <dt>提交次数</dt><dd id="calls"></dd>
+    <dt>模拟群编号</dt><dd id="route"></dd>
+  </dl>
+</section>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const player = window.RufflePlayer.newest().createPlayer();
+$('stage').appendChild(player);
+let last = 0;
+let initialized = false;
+let timer;
+
+function poll() {
+  if (typeof player.fixtureState !== 'function') return;
+  if (!initialized) {
+    initialized = true;
+    $('example').disabled = false;
+    $('status').textContent = '已就绪';
+  }
+  const state = player.fixtureState();
+  if (!state || state.finished === last) return;
+  last = state.finished;
+  const payload = state.calls[0]?.[1]?.slice(1, -1) ?? '';
+  const group = /^GroupTalkSay\.(\d+)\.([\s\S]*)$/.exec(payload);
+  $('before').textContent = state.draft.slice(1, -1);
+  $('after').textContent = group ? group[2] : (payload || '未提交');
+  $('calls').textContent = String(state.calls.length);
+  $('route').textContent = group?.[1] ?? '—';
+  $('status').textContent = '回车已处理';
+  $('result').hidden = false;
+}
+
+$('example').addEventListener('click', () => {
+  player.fixtureSetMessage(6, '[习惯]');
+  $('result').hidden = true;
+  $('status').textContent = '点一下白框，再按回车';
+});
+player.ruffle().load({
+  url: '/fixture.swf', allowScriptAccess: true, autoplay: 'on',
+  unmuteOverlay: 'hidden', warnOnUnsupportedContent: false,
+}).then(() => { timer = setInterval(poll, 100); }).catch(() => {
+  $('status').textContent = '离线脚本加载失败';
+});
+window.addEventListener('pagehide', () => clearInterval(timer));
+</script>
+</body>
+</html>
