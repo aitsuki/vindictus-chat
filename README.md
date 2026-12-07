@@ -1,26 +1,17 @@
-# 聊天草稿与离线实验
+# Vindictus Chat
 
-- **独立网页**：[dist/chat-draft-standalone.html](dist/chat-draft-standalone.html) 是内嵌词表的网页产物，可直接打开；`dist/` 不纳入版本控制。
-- **项目记录**：[聊天提交与离线验证](docs/CHAT-SUBMIT.md) · [词表研究](docs/RESEARCH.md) · [TSF 诊断与实测](docs/MSIME-TSF-ISSUE-DRAFT.md)。文档中的命令默认从本目录运行。
-- **[剪贴板实验](clipboard/README.md)**：`clipboard/` 包含独立宿主、事务逻辑和测试。纯模拟测试：`node --test clipboard/test-clipboard-draft.cjs`。
-- **导出数据**：`data/words-zh-cn.js` 虽然来自导出，但也是网页和脚本的输入，不是可随意清理的构建产物。
-- **其他离线原型**：构建脚本、页面源码和探针保留在根目录。
-- **本机工具与产物**：`.tools/` 和 `ghidra-work/` 保持原位，包含依赖、分析工程、日志和构建产物。
+chat-overlay-rs 是工具源码，使用rust + gpui 实现，需要迭代的话克隆仓库让AI帮你编译吧。
 
-## Ins 聊天悬浮框（Windows，实验）
+其它杂七杂八的东西都是研究过程中的产物，想问啥问AI吧，逆向敏感词使用 [REA](https://github.com/morluto/rea)
 
-双击 `start-chat-overlay.cmd`。在游戏内按 Ins，输入单行正文后按 Enter 或点击「发送」。工具切回游戏后先按 Esc 重置聊天框，再按 Enter 打开、粘贴预览文字、按 Enter 提交。发送前无需手动调整游戏聊天框焦点；Esc 可能取消已有的游戏内草稿。工具不支持斜杠命令，不回读游戏聊天框，也不确认服务器收件。
+----
 
-预览使用本地静态词表高亮命中。默认不勾选「允许自动替换」：有命中时按 Enter 会提示音并阻止发送，无命中正常发送。勾选后，用 `*` 覆盖命中的字符，预览显示实际要粘贴的文本；原输入保留到提交。Esc 隐藏窗口，托盘菜单可退出。
+游戏内输入框，Enter 发送，自动上屏   
+<img width="350" height="65" alt="image" src="https://github.com/user-attachments/assets/4d149f24-0b8e-4606-b580-f0276e31f987" />
 
-**左键点击托盘图标**打开预览，隐藏发送按钮，按 Enter 也不会发送。要发送，请在 `heroes_x64` 前台按 Ins（备用键 Ctrl+Alt+I）。游戏悬浮窗不全局置顶：切到其他应用会隐藏，切回游戏会恢复，不抢键盘焦点。按 Esc 手动关闭后不会自动恢复。托盘右键只有「退出」。
+设置界面  
+<img width="525" height="500" alt="image" src="https://github.com/user-attachments/assets/89952908-dbf5-4fd3-82b7-bd73eda5d870" />
 
-拖动标题栏可移动窗口，拖动边框可调整大小；松手后保存位置和尺寸，预览和游戏窗口共用同一布局。若原显示器不可用，窗口会移到可见屏幕范围内。
 
-发送时，剪贴板会被预览正文覆盖。检测到发送流程异常时不重试，草稿留在悬浮框里，游戏里也可能已粘贴。无输入自检：`powershell -NoProfile -File .\start-chat-overlay.ps1 -Check`。
 
-## V2 自动弹窗验证（不发送）
 
-`start-chat-overlay-v2.cmd` 启动独立原型。仅在 `heroes_x64` 前台观察游戏原有的 Enter/Esc，推断聊天框开合，不注册快捷键，不拦截按键，不读正文，也不发送。进入游戏前台时假定聊天框关闭；如状态不一致，在游戏内按 Esc 可以重新对齐。建议窗口化或无边框测试，托盘右键可退出 V2。V1 不变。
-
-这里没有经过验证的游戏内安装方案。
